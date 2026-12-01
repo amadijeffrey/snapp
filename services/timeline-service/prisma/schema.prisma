@@ -1,0 +1,52 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Local read-model copy of user-service's User, kept in sync via user.created
+// / user.updated events. Lets the fan-out worker denormalize author display
+// info into TimelineEntry without a synchronous call to user-service.
+model UserProfile {
+  id          String   @id
+  username    String
+  displayName String?
+  avatarUrl   String?
+  updatedAt   DateTime @updatedAt
+}
+
+// Local read-model copy of the follow graph, kept in sync via user.followed /
+// user.unfollowed events. Lets the fan-out worker look up "who follows this
+// author" without a synchronous call to user-service.
+model FollowEdge {
+  id         String   @id @default(uuid())
+  followerId String
+  followeeId String
+  createdAt  DateTime @default(now())
+
+  @@unique([followerId, followeeId])
+  @@index([followeeId])
+}
+
+// One row per (owner, post) pair — a post appears once per follower's home
+// timeline (and on the author's own). Denormalized so a feed can be rendered
+// without calling post-service or user-service at read time.
+model TimelineEntry {
+  id              String   @id @default(uuid())
+  ownerId         String
+  postId          String
+  authorId        String
+  authorUsername  String?
+  authorAvatarUrl String?
+  caption         String?
+  imageUrl        String
+  postCreatedAt   DateTime
+  createdAt       DateTime @default(now())
+
+  @@unique([ownerId, postId])
+  @@index([ownerId, postCreatedAt])
+}

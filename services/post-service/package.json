@@ -1,0 +1,24 @@
+{
+  "name": "@postcards/post-service",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "worker:process": "node --watch src/workers/processWorker.js",
+    "worker:finalize": "node --watch src/workers/finalizeWorker.js"
+  },
+  "dependencies": {
+    "@google-cloud/pubsub": "^4.9.0",
+    "@google-cloud/storage": "^7.12.1",
+    "@postcards/auth": "*",
+    "@postcards/event-bus": "*",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "prisma": "^5.20.0"
+  }
+}
