@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n user,post-api,post-proc,post-fin,timeline-api,timeline-worker -c blue,green,yellow,magenta,cyan,white \"npm run dev -w services/user-service\" \"npm run dev -w services/post-service\" \"npm run worker:process -w services/post-service\" \"npm run worker:finalize -w services/post-service\" \"npm run dev -w services/timeline-service\" \"npm run worker -w services/timeline-service\"",
+    "dev": "concurrently -n user,post-api,post-proc,post-fin,timeline-api,timeline-worker,search-api,search-worker -c blue,green,yellow,magenta,cyan,white,gray,red \"npm run dev -w services/user-service\" \"npm run dev -w services/post-service\" \"npm run worker:process -w services/post-service\" \"npm run worker:finalize -w services/post-service\" \"npm run dev -w services/timeline-service\" \"npm run worker -w services/timeline-service\" \"npm run dev -w services/search-service\" \"npm run worker -w services/search-service\"",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down"
   },

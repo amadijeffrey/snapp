@@ -1,0 +1,31 @@
+generator client {
+  provider        = "prisma-client-js"
+  output          = "../src/generated/prisma-client"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
+}
+
+// Doubles as the local author-display cache for denormalizing SearchablePost,
+// same role UserProfile plays in timeline-service.
+model SearchableUser {
+  id          String   @id
+  username    String
+  displayName String?
+  avatarUrl   String?
+  updatedAt   DateTime @updatedAt
+}
+
+model SearchablePost {
+  id             String   @id
+  authorId       String
+  authorUsername String?
+  caption        String?
+  imageUrl       String
+  postCreatedAt  DateTime
+  updatedAt      DateTime @updatedAt
+}

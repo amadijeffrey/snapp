@@ -1,3 +1,4 @@
 CREATE DATABASE user_db;
 CREATE DATABASE post_db;
 CREATE DATABASE timeline_db;
+CREATE DATABASE search_db;

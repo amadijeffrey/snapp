@@ -43,7 +43,12 @@ async function publish(routingKey, payload) {
   ch.publish(EXCHANGE, routingKey, body, { persistent: true, contentType: 'application/json' });
 }
 
-async function subscribe(queueName, bindingPattern, handler) {
+// Declares a queue (+ its DLQ) with the exact arguments subscribe() uses, so a
+// queue can be pre-provisioned ahead of a consumer existing (e.g. to start
+// capturing a backlog for a service that hasn't been built yet) without risking
+// a later subscribe() call redeclaring it with mismatched arguments — RabbitMQ
+// kills the channel on an argument mismatch rather than reconciling it.
+async function ensureQueue(queueName, bindingPattern) {
   const ch = await connect();
   const dlQueue = `${queueName}.dlq`;
 
@@ -56,6 +61,12 @@ async function subscribe(queueName, bindingPattern, handler) {
     deadLetterRoutingKey: bindingPattern,
   });
   await ch.bindQueue(queueName, EXCHANGE, bindingPattern);
+
+  return ch;
+}
+
+async function subscribe(queueName, bindingPattern, handler) {
+  const ch = await ensureQueue(queueName, bindingPattern);
   await ch.prefetch(10);
 
   ch.consume(queueName, async (msg) => {
@@ -72,4 +83,4 @@ async function subscribe(queueName, bindingPattern, handler) {
   });
 }
 
-module.exports = { connect, publish, subscribe, EVENTS, EXCHANGE };
+module.exports = { connect, publish, subscribe, ensureQueue, EVENTS, EXCHANGE };

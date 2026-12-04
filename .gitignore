@@ -3,4 +3,5 @@ node_modules/
 *.env
 !*.env.example
 gcs-service-account.json
-src/generated/
+services/post-service/snapp.json
+**/src/generated/
