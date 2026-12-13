@@ -1,0 +1,68 @@
+# Builds all four services' images and pushes them to Artifact Registry.
+# Each build uses the repo root as context (not its own service folder) —
+# required so @postcards/event-bus and @postcards/auth, the npm workspace
+# packages every service depends on, can be resolved during the build.
+#
+# _REGION/_REPO are placeholders — set them to match the Artifact Registry
+# repository you create (or override at trigger-creation time).
+substitutions:
+  _REGION: us-central1
+  _REPO: postcards
+
+steps:
+  - id: build-user-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
+    args:
+      - build
+      - -f
+      - services/user-service/Dockerfile
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/user-service:$SHORT_SHA
+      - .
+
+  - id: build-post-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
+    args:
+      - build
+      - -f
+      - services/post-service/Dockerfile
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/post-service:$SHORT_SHA
+      - .
+
+  - id: build-timeline-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
+    args:
+      - build
+      - -f
+      - services/timeline-service/Dockerfile
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/timeline-service:$SHORT_SHA
+      - .
+
+  - id: build-search-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
+    args:
+      - build
+      - -f
+      - services/search-service/Dockerfile
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/search-service:$SHORT_SHA
+      - .
+
+# Cloud Build pushes everything listed here automatically once its build
+# step succeeds — no separate `docker push` steps needed.
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/user-service:$SHORT_SHA
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/post-service:$SHORT_SHA
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/timeline-service:$SHORT_SHA
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/search-service:$SHORT_SHA
+
+options:
+  machineType: E2_HIGHCPU_8
+
+timeout: 1800s

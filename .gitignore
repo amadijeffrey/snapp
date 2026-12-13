@@ -5,3 +5,11 @@ node_modules/
 gcs-service-account.json
 services/post-service/snapp.json
 **/src/generated/
+
+# Terraform — local provider plugin cache/binaries and the backend-pointer
+# state file; the real state lives remotely in the GCS backend (see
+# infra/main.tf), never here.
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
