@@ -64,5 +64,11 @@ images:
 
 options:
   machineType: E2_HIGHCPU_8
+  # Required when the trigger runs as a custom service account (ours runs as
+  # snapp-224@..., not the default <project-number>@cloudbuild.gserviceaccount.com):
+  # the default logging behavior also writes to the project's auto-provisioned
+  # GCS logs bucket, which a custom service account has no access to by
+  # default. Logging to Cloud Logging only avoids that bucket entirely.
+  logging: CLOUD_LOGGING_ONLY
 
 timeout: 1800s
