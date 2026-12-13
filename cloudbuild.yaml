@@ -3,11 +3,11 @@
 # required so @postcards/event-bus and @postcards/auth, the npm workspace
 # packages every service depends on, can be resolved during the build.
 #
-# _REGION/_REPO are placeholders — set them to match the Artifact Registry
-# repository you create (or override at trigger-creation time).
+# Matches the Artifact Registry repo actually in use (location: europe-central2,
+# name: snapp) — same region as the rest of this project's infra.
 substitutions:
-  _REGION: us-central1
-  _REPO: postcards
+  _REGION: europe-central2
+  _REPO: snapp
 
 steps:
   - id: build-user-service
