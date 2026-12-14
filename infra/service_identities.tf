@@ -31,6 +31,15 @@ resource "google_service_account" "search_service" {
   depends_on   = [google_project_service.iam]
 }
 
+# The gateway's own identity — what the 4 backends authorize as their sole
+# Cloud Run invoker once public access is removed from them (see
+# backend_invoke_from_gateway in cloud_run.tf).
+resource "google_service_account" "api_gateway" {
+  account_id   = "api-gateway"
+  display_name = "api-gateway runtime identity"
+  depends_on   = [google_project_service.iam]
+}
+
 # ---------------------------------------------------------------------------
 # Secrets — values built directly from resources Terraform already manages
 # (RabbitMQ VM + its password, Cloud SQL instance + its password), so nothing
@@ -101,6 +110,7 @@ resource "google_secret_manager_secret_iam_member" "jwt_secret_access" {
     user     = google_service_account.user_service.email
     post     = google_service_account.post_service.email
     timeline = google_service_account.timeline_service.email
+    gateway  = google_service_account.api_gateway.email
   }
 
   secret_id = google_secret_manager_secret.jwt_secret.secret_id

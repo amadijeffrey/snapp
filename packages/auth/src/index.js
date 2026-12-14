@@ -15,7 +15,12 @@ function verifyToken(token) {
 }
 
 function authMiddleware(req, res, next) {
-  const header = req.headers.authorization || '';
+  // Behind the API gateway, `Authorization` carries Cloud Run's own IAM
+  // invoker check (a Google-signed ID token, verified before the request
+  // ever reaches this code) — the gateway forwards the real caller's JWT as
+  // `X-User-Authorization` instead. Falling back to `Authorization` keeps
+  // this working unchanged for local dev and any direct, non-gateway call.
+  const header = req.headers['x-user-authorization'] || req.headers.authorization || '';
   const [scheme, token] = header.split(' ');
 
   if (scheme !== 'Bearer' || !token) {

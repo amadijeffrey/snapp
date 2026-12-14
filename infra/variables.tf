@@ -27,3 +27,9 @@ variable "private_services_cidr" {
   type        = string
   default     = "10.8.0.0"
 }
+
+variable "frontend_origin" {
+  description = "Origin(s) the api-gateway's CORS policy allows (comma-separated), e.g. https://app.example.com. Defaults to '*' since no frontend is deployed yet — tighten this once one exists."
+  type        = string
+  default     = "*"
+}

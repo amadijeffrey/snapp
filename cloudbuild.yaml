@@ -1,7 +1,8 @@
-# Builds all four services' images and pushes them to Artifact Registry.
-# Each build uses the repo root as context (not its own service folder) —
-# required so @postcards/event-bus and @postcards/auth, the npm workspace
-# packages every service depends on, can be resolved during the build.
+# Builds all five services' images (the 4 backends + api-gateway) and pushes
+# them to Artifact Registry. Each build uses the repo root as context (not
+# its own service folder) — required so @postcards/event-bus and
+# @postcards/auth, the npm workspace packages every service depends on, can
+# be resolved during the build.
 #
 # Matches the Artifact Registry repo actually in use (location: europe-central2,
 # name: snapp) — same region as the rest of this project's infra.
@@ -52,6 +53,17 @@ steps:
       - services/search-service/Dockerfile
       - -t
       - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/search-service:$SHORT_SHA
+      - .
+
+  - id: build-api-gateway
+    name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
+    args:
+      - build
+      - -f
+      - services/api-gateway/Dockerfile
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:$SHORT_SHA
       - .
 
   # ---------------------------------------------------------------------
@@ -153,6 +165,17 @@ steps:
       - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/search-service:$SHORT_SHA
       - --quiet
 
+  - id: deploy-api-gateway
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-api-gateway']
+    args:
+      - run
+      - deploy
+      - api-gateway
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:$SHORT_SHA
+      - --quiet
+
 # Cloud Build pushes everything listed here automatically once its build
 # step succeeds — no separate `docker push` steps needed.
 images:
@@ -160,6 +183,7 @@ images:
   - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/post-service:$SHORT_SHA
   - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/timeline-service:$SHORT_SHA
   - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/search-service:$SHORT_SHA
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:$SHORT_SHA
 
 options:
   machineType: E2_HIGHCPU_8

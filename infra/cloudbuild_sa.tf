@@ -51,6 +51,7 @@ resource "google_service_account_iam_member" "cloudbuild_act_as" {
     post     = google_service_account.post_service.name
     timeline = google_service_account.timeline_service.name
     search   = google_service_account.search_service.name
+    gateway  = google_service_account.api_gateway.name
   }
 
   service_account_id = each.value
