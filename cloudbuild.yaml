@@ -54,6 +54,105 @@ steps:
       - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/search-service:$SHORT_SHA
       - .
 
+  # ---------------------------------------------------------------------
+  # Deploy steps — each points the already-existing Cloud Run service /
+  # worker pool (created once via Terraform) at the image just built, using
+  # its exact tag. Terraform's lifecycle.ignore_changes on the image field
+  # is what lets this run without every deploy fighting the next
+  # `terraform apply` over which image is "correct".
+  # ---------------------------------------------------------------------
+  - id: deploy-user-service
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-user-service']
+    args:
+      - run
+      - deploy
+      - user-service
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/user-service:$SHORT_SHA
+      - --quiet
+
+  - id: deploy-post-service
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-post-service']
+    args:
+      - run
+      - deploy
+      - post-service
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/post-service:$SHORT_SHA
+      - --quiet
+
+  - id: deploy-post-process-worker
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-post-service']
+    args:
+      - run
+      - worker-pools
+      - deploy
+      - post-process-worker
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/post-service:$SHORT_SHA
+      - --quiet
+
+  - id: deploy-post-finalize-worker
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-post-service']
+    args:
+      - run
+      - worker-pools
+      - deploy
+      - post-finalize-worker
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/post-service:$SHORT_SHA
+      - --quiet
+
+  - id: deploy-timeline-service
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-timeline-service']
+    args:
+      - run
+      - deploy
+      - timeline-service
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/timeline-service:$SHORT_SHA
+      - --quiet
+
+  - id: deploy-timeline-worker
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-timeline-service']
+    args:
+      - run
+      - worker-pools
+      - deploy
+      - timeline-worker
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/timeline-service:$SHORT_SHA
+      - --quiet
+
+  - id: deploy-search-service
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-search-service']
+    args:
+      - run
+      - deploy
+      - search-service
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/search-service:$SHORT_SHA
+      - --quiet
+
+  - id: deploy-search-worker
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ['build-search-service']
+    args:
+      - run
+      - worker-pools
+      - deploy
+      - search-worker
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/search-service:$SHORT_SHA
+      - --quiet
+
 # Cloud Build pushes everything listed here automatically once its build
 # step succeeds — no separate `docker push` steps needed.
 images:

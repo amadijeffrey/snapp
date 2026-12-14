@@ -34,6 +34,30 @@ resource "google_project_iam_member" "cloudbuild_log_writer" {
   member  = "serviceAccount:${google_service_account.cloudbuild.email}"
 }
 
+# Needed for cloudbuild.yaml's deploy steps (gcloud run deploy / gcloud run
+# worker-pools deploy) to actually update the 8 Cloud Run resources.
+resource "google_project_iam_member" "cloudbuild_run_developer" {
+  project = var.project_id
+  role    = "roles/run.developer"
+  member  = "serviceAccount:${google_service_account.cloudbuild.email}"
+}
+
+# Deploying a revision that runs AS another service account requires the
+# deployer to be granted actAs on that specific target account — a separate
+# check from run.developer. Scoped per-SA rather than project-wide.
+resource "google_service_account_iam_member" "cloudbuild_act_as" {
+  for_each = {
+    user     = google_service_account.user_service.name
+    post     = google_service_account.post_service.name
+    timeline = google_service_account.timeline_service.name
+    search   = google_service_account.search_service.name
+  }
+
+  service_account_id = each.value
+  role                = "roles/iam.serviceAccountUser"
+  member              = "serviceAccount:${google_service_account.cloudbuild.email}"
+}
+
 output "cloudbuild_service_account_email" {
   description = "Point the Cloud Build trigger's 'Service account' setting at this (Console: Cloud Build -> Triggers -> edit -> Service account)"
   value       = google_service_account.cloudbuild.email
