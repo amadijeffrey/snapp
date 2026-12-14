@@ -81,6 +81,14 @@ resource "google_cloud_run_v2_service" "user_service" {
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL"
 
+  # Matches live drift from repeated `gcloud run deploy` calls (cloudbuild.yaml
+  # bypasses Terraform entirely for image updates) — GCP's API has been
+  # returning this explicitly since some point, and without it in config,
+  # Terraform proposes clearing it, which forces an unwanted new revision.
+  scaling {
+    min_instance_count = 0
+  }
+
   template {
     service_account = google_service_account.user_service.email
 
@@ -145,6 +153,11 @@ resource "google_cloud_run_v2_service" "post_service" {
   name     = "post-service"
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL"
+
+  # See the matching comment on user_service above.
+  scaling {
+    min_instance_count = 0
+  }
 
   template {
     service_account = google_service_account.post_service.email
@@ -354,6 +367,11 @@ resource "google_cloud_run_v2_service" "timeline_service" {
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL"
 
+  # See the matching comment on user_service above.
+  scaling {
+    min_instance_count = 0
+  }
+
   template {
     service_account = google_service_account.timeline_service.email
 
@@ -472,6 +490,11 @@ resource "google_cloud_run_v2_service" "search_service" {
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL"
 
+  # See the matching comment on user_service above.
+  scaling {
+    min_instance_count = 0
+  }
+
   template {
     service_account = google_service_account.search_service.email
 
@@ -583,6 +606,11 @@ resource "google_cloud_run_v2_service" "api_gateway" {
   name     = "api-gateway"
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL"
+
+  # See the matching comment on user_service above.
+  scaling {
+    min_instance_count = 0
+  }
 
   template {
     service_account = google_service_account.api_gateway.email
