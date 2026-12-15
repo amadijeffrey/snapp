@@ -10,7 +10,88 @@ substitutions:
   _REGION: europe-central2
   _REPO: snapp
 
+# Feeds each migrate-* step's DATABASE_URL below without ever writing the
+# password to this file — same 4 secrets each service's own runtime reads
+# (infra/service_identities.tf), just also granted to the Cloud Build
+# identity (infra/cloudbuild_pool.tf).
+availableSecrets:
+  secretManager:
+    - versionName: projects/$PROJECT_ID/secrets/database-url-user/versions/latest
+      env: DATABASE_URL_USER
+    - versionName: projects/$PROJECT_ID/secrets/database-url-post/versions/latest
+      env: DATABASE_URL_POST
+    - versionName: projects/$PROJECT_ID/secrets/database-url-timeline/versions/latest
+      env: DATABASE_URL_TIMELINE
+    - versionName: projects/$PROJECT_ID/secrets/database-url-search/versions/latest
+      env: DATABASE_URL_SEARCH
+
 steps:
+  # -------------------------------------------------------------------
+  # Migrations — must finish before a service's own deploy step (see each
+  # deploy-*-service step's waitFor below), since a revision serving traffic
+  # against a table that doesn't exist yet is exactly the bug this is fixing.
+  # Uses node:20-alpine directly rather than each service's own Dockerfile
+  # image, since the runtime image's `npm ci --omit=dev` strips the Prisma
+  # CLI out entirely (only @prisma/client ships to production) — this needs
+  # the full devDependencies to run `prisma migrate deploy`.
+  # -------------------------------------------------------------------
+  - id: migrate-user-service
+    name: node:20-alpine
+    waitFor: ['-']
+    entrypoint: sh
+    secretEnv: ['DATABASE_URL_USER']
+    args:
+      - -c
+      - |
+        apk add --no-cache openssl && \
+        export DATABASE_URL="$$DATABASE_URL_USER" && \
+        npm ci --workspace=services/user-service && \
+        npx prisma migrate deploy --schema=services/user-service/prisma/schema.prisma
+
+  - id: migrate-post-service
+    name: node:20-alpine
+    # Chained rather than ['-'] — all 4 migrate-* steps run `npm ci` against
+    # the same shared /workspace Cloud Build mounts for every step, and
+    # running them in parallel means concurrent `npm ci`s race to create the
+    # same hoisted node_modules/@postcards/* symlinks (hit as "npm error
+    # EEXIST ... symlink ... already exists").
+    waitFor: ['migrate-user-service']
+    entrypoint: sh
+    secretEnv: ['DATABASE_URL_POST']
+    args:
+      - -c
+      - |
+        apk add --no-cache openssl && \
+        export DATABASE_URL="$$DATABASE_URL_POST" && \
+        npm ci --workspace=services/post-service && \
+        npx prisma migrate deploy --schema=services/post-service/prisma/schema.prisma
+
+  - id: migrate-timeline-service
+    name: node:20-alpine
+    waitFor: ['migrate-post-service']
+    entrypoint: sh
+    secretEnv: ['DATABASE_URL_TIMELINE']
+    args:
+      - -c
+      - |
+        apk add --no-cache openssl && \
+        export DATABASE_URL="$$DATABASE_URL_TIMELINE" && \
+        npm ci --workspace=services/timeline-service && \
+        npx prisma migrate deploy --schema=services/timeline-service/prisma/schema.prisma
+
+  - id: migrate-search-service
+    name: node:20-alpine
+    waitFor: ['migrate-timeline-service']
+    entrypoint: sh
+    secretEnv: ['DATABASE_URL_SEARCH']
+    args:
+      - -c
+      - |
+        apk add --no-cache openssl && \
+        export DATABASE_URL="$$DATABASE_URL_SEARCH" && \
+        npm ci --workspace=services/search-service && \
+        npx prisma migrate deploy --schema=services/search-service/prisma/schema.prisma
+
   - id: build-user-service
     name: gcr.io/cloud-builders/docker
     waitFor: ['-']
@@ -112,7 +193,7 @@ steps:
   # ---------------------------------------------------------------------
   - id: deploy-user-service
     name: gcr.io/cloud-builders/gcloud
-    waitFor: ['push-user-service']
+    waitFor: ['push-user-service', 'migrate-user-service']
     args:
       - run
       - deploy
@@ -123,7 +204,7 @@ steps:
 
   - id: deploy-post-service
     name: gcr.io/cloud-builders/gcloud
-    waitFor: ['push-post-service']
+    waitFor: ['push-post-service', 'migrate-post-service']
     args:
       - run
       - deploy
@@ -134,7 +215,7 @@ steps:
 
   - id: deploy-post-process-worker
     name: gcr.io/cloud-builders/gcloud
-    waitFor: ['push-post-service']
+    waitFor: ['push-post-service', 'migrate-post-service']
     args:
       - run
       - worker-pools
@@ -146,7 +227,7 @@ steps:
 
   - id: deploy-post-finalize-worker
     name: gcr.io/cloud-builders/gcloud
-    waitFor: ['push-post-service']
+    waitFor: ['push-post-service', 'migrate-post-service']
     args:
       - run
       - worker-pools
@@ -158,7 +239,7 @@ steps:
 
   - id: deploy-timeline-service
     name: gcr.io/cloud-builders/gcloud
-    waitFor: ['push-timeline-service']
+    waitFor: ['push-timeline-service', 'migrate-timeline-service']
     args:
       - run
       - deploy
@@ -169,7 +250,7 @@ steps:
 
   - id: deploy-timeline-worker
     name: gcr.io/cloud-builders/gcloud
-    waitFor: ['push-timeline-service']
+    waitFor: ['push-timeline-service', 'migrate-timeline-service']
     args:
       - run
       - worker-pools
@@ -181,7 +262,7 @@ steps:
 
   - id: deploy-search-service
     name: gcr.io/cloud-builders/gcloud
-    waitFor: ['push-search-service']
+    waitFor: ['push-search-service', 'migrate-search-service']
     args:
       - run
       - deploy
@@ -192,7 +273,7 @@ steps:
 
   - id: deploy-search-worker
     name: gcr.io/cloud-builders/gcloud
-    waitFor: ['push-search-service']
+    waitFor: ['push-search-service', 'migrate-search-service']
     args:
       - run
       - worker-pools
@@ -226,12 +307,19 @@ images:
   - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:$SHORT_SHA
 
 options:
-  machineType: E2_HIGHCPU_8
+  # Private pool (infra/cloudbuild_pool.tf), peered into our VPC so the
+  # migrate-* steps below can reach Cloud SQL's private IP. A build can only
+  # use one pool, so this applies to every step, not just the migrations —
+  # replaces the old default-pool machineType setting (machine type for a
+  # private pool comes from the worker pool resource itself instead).
+  pool:
+    name: projects/$PROJECT_ID/locations/${_REGION}/workerPools/postcards-pool
   # Required when the trigger runs as a custom service account (ours runs as
   # snapp-224@..., not the default <project-number>@cloudbuild.gserviceaccount.com):
   # the default logging behavior also writes to the project's auto-provisioned
   # GCS logs bucket, which a custom service account has no access to by
-  # default. Logging to Cloud Logging only avoids that bucket entirely.
+  # default. Logging to Cloud Logging only avoids that bucket entirely. Also
+  # the only logging mode a private pool supports besides GCS.
   logging: CLOUD_LOGGING_ONLY
 
 timeout: 1800s

@@ -36,10 +36,29 @@ resource "google_compute_global_address" "private_services_range" {
   depends_on = [google_project_service.servicenetworking]
 }
 
+# Cloud Build private pools peer through this *same* Private Services Access
+# connection (Service Networking), not a standalone peering of their own —
+# a pool's network_config.peered_network_ip_range has to come from a range
+# already reserved here, or pool creation fails with "unable to allocate a
+# new block ... outside the IP ranges allocated to the connection".
+resource "google_compute_global_address" "cloudbuild_pool_range" {
+  name          = "${var.network_name}-cloudbuild-pool"
+  purpose       = "VPC_PEERING"
+  address_type  = "INTERNAL"
+  address       = var.cloudbuild_pool_range
+  prefix_length = 24
+  network       = google_compute_network.main.id
+
+  depends_on = [google_project_service.servicenetworking]
+}
+
 resource "google_service_networking_connection" "private_vpc_connection" {
-  network                 = google_compute_network.main.id
-  service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.private_services_range.name]
+  network = google_compute_network.main.id
+  service = "servicenetworking.googleapis.com"
+  reserved_peering_ranges = [
+    google_compute_global_address.private_services_range.name,
+    google_compute_global_address.cloudbuild_pool_range.name,
+  ]
 
   depends_on = [google_project_service.servicenetworking]
 }

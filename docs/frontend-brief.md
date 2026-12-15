@@ -22,20 +22,23 @@ There are **no likes, comments, notifications, direct messages, stories, or post
 
 ## 2. Architecture the frontend must account for
 
-This is **4 independent microservices with no API gateway and no shared base URL**. Each is its own Express app, deployed as its own Cloud Run service in production, each publicly reachable on its own:
+There are 4 backend microservices, but the frontend should **never call them directly**. An `api-gateway` service now sits in front of all four as the sole public entry point — the 4 backends are locked down to only accept calls from the gateway's own identity. Each is its own Express app, deployed as its own Cloud Run service:
 
 | Service | Local port | Mounts | Responsibility |
 |---|---|---|---|
+| api-gateway | 4000 | all of the below | single public entry point — routing, CORS, rate limiting, auth fast-fail |
 | user-service | 4001 | `/auth`, `/users` | registration, login, profiles, follow graph |
 | post-service | 4002 | `/posts` | create/read/delete posts, presigned image upload |
 | timeline-service | 4003 | `/timeline` | per-user home feed (read-only, denormalized) |
 | search-service | 4004 | `/search` | fuzzy search over users and posts |
 
-The frontend needs **four separate configurable base URLs** (e.g. `VITE_USER_SERVICE_URL`, `VITE_POST_SERVICE_URL`, `VITE_TIMELINE_SERVICE_URL`, `VITE_SEARCH_SERVICE_URL`), not one `API_BASE_URL`. Don't assume a reverse proxy unifies them — there isn't one.
+The frontend needs exactly **one configurable base URL** (e.g. `VITE_API_URL`, pointing at the gateway) — not one per service. Every path below (`/auth/...`, `/users/...`, `/posts/...`, `/timeline`, `/search`) is called against that single base URL; the gateway proxies each to the right backend internally.
 
-Every service exposes `GET /health` → `{ status: "ok" }`.
+The gateway exposes `GET /health` → `{ status: "ok" }`. The 4 backends' own `/health` endpoints are no longer reachable from outside.
 
-**Gap / open question:** none of the four `index.js` entrypoints register CORS middleware. If the frontend runs on its own origin (likely), direct browser calls to these services will be blocked until CORS is added on the backend. Flag this to the user rather than silently assuming it's handled — it's a backend change, not a frontend one.
+CORS is handled at the gateway (configured via `CORS_ORIGIN`) — no backend-side CORS change is needed for the frontend's origin to work; this closes the gap noted in an earlier version of this doc.
+
+**Rate limiting:** the gateway applies a general limiter to every route (default 120 requests/60s per IP) and a stricter one on top of that for `/auth/register` and `/auth/login` specifically (default 10 requests/15min per IP). Both return `429` with a body of `{ error: "too many requests, slow down" }` or `{ error: "too many auth attempts, try again later" }` respectively — handle `429` distinctly from other errors (e.g. "too many attempts, try again shortly") rather than treating it as a generic failure.
 
 ## 3. Auth
 

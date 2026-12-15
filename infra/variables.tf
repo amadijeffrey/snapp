@@ -28,6 +28,12 @@ variable "private_services_cidr" {
   default     = "10.8.0.0"
 }
 
+variable "cloudbuild_pool_range" {
+  description = "Reserved /24 range for Cloud Build's private pool — allocated from the same Private Services Access connection as Cloud SQL (see network.tf), not a standalone peering. Must not overlap subnet_cidr or private_services_cidr."
+  type        = string
+  default     = "10.9.0.0"
+}
+
 variable "frontend_origin" {
   description = "Origin(s) the api-gateway's CORS policy allows (comma-separated), e.g. https://app.example.com. Defaults to '*' since no frontend is deployed yet — tighten this once one exists."
   type        = string
